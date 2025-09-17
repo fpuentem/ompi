@@ -1,0 +1,115 @@
+#+TITLE: OMPi on NVIDIA Jetson Nano
+#+AUTHOR: Fabricio Puente M.
+#+OPTIONS: toc:2 num:nil ^:nil
+#+PROPERTY: header-args :exports code
+
+* Overview
+Installing and using OMPi on an NVIDIA Jetson Nano board is not much
+different from deploying OMPi on any other system. Below you can find
+detailed instructions for a Jetson Nano environment.
+
+* Minimum requirements
+- *Jetson Linux (L4T)* — needed for supporting OpenMP on the CPU.
+- *JetPack SDK 4.2* — additionally needed for OpenMP offloading to the GPU.
+
+* Installation
+OMPi must be configured using the ~--disable-dependency-tracking~ flag, as follows:
+We use ~/home/nvidia/projects/github/fpuentem/ompi-3.0.0/outpuy~ as <install-dir>.
+#+begin_src bash
+  ./configure --prefix=<install-dir> --disable-dependency-tracking LDFLAGS=-rdynamic
+#+end_src
+
+Advanced configuration: Just-in-time kernel compilation (optional).
+
+Then OMPi can be compiled and installed as usual:
+
+#+begin_src bash
+  make
+  make install
+#+end_src
+
+Note that the user does not need to provide any additional flags; the OpenMP CUDA module is installed by default.
+
+* Environment setup
+Add OMPi to your ~PATH~ and library path for this shell session:
+
+#+begin_src bash
+  export PATH="$HOME/projects/github/fpuentem/ompi-3.0.0/output/bin:$PATH"
+  export LD_LIBRARY_PATH="$HOME/projects/github/fpuentem/ompi-3.0.0/output/lib:$LD_LIBRARY_PATH"
+#+end_src
+
+(Optional) To make this persistent for future terminals, append the lines above to your =~/.bashrc= or =~/.profile=.
+
+
+* Usage
+
+** Compilation
+Compiling OpenMP applications with OMPi on a Jetson Nano board is straightforward. Simply run:
+
+#+begin_src bash
+  ompicc app.c
+#+end_src
+
+The compiler will produce the main application executable (~a.out~) and several kernel executables, specifically one for each OpenMP ~target~ construct in the application.
+
+** Advanced usage: Multiple compilation jobs
+When an application contains several ~target~ regions, the user can generate *N* parallel jobs to handle the compilation of the kernels by using the ~-jN~ device option:
+
+#+begin_src bash
+  ompicc --devopt -jN app.c
+#+end_src
+
+* Testing the CUDA module
+The correct installation of OMPi along with its CUDA module can be verified by running:
+
+#+begin_src bash
+  ompiconf --devvinfo
+#+end_src
+
+On a Jetson Nano Devkit, this command should print output similar to the following (assuming that CUDA is the only module installed):
+
+#+begin_example
+1 configured device module(s): cuda
+
+MODULE [cuda]:
+------
+OMPi CUDA device module.
+Available devices : 1
+
+device id < 1 > {
+  name: NVIDIA Tegra X1 (SM v5.3)
+  1 multiprocessors
+  128 cores per multiprocessor
+  128 cores in total
+  1024 maximum thread block size
+  4050824 Kbytes of device global memory
+}
+------
+
+Total number of available devices: 1
+#+end_example
+
+The programmer can also verify that the module is working properly by compiling and running the following sample application.
+
+** Source code: Sample application utilizing the GPU
+
+#+begin_src c
+#include <stdio.h>
+#include <omp.h>
+
+int main(void)
+{
+    /*
+     * Expected result (assuming that the GPU device ID is 1):
+     * Running on CUDA device
+     */
+    #pragma omp target device(1)
+    {
+        if (omp_is_initial_device())
+            printf("Running on host\\n");
+        else
+            printf("Running on CUDA device\\n");
+    }
+    return 0;
+}
+#+end_src
